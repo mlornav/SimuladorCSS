@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador Visual de CSS Grid</title>
+  <!-- Carga de Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tipografías Inter y Fira Code -->
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Tipografía base y monoespaciada para código y coordenadas */
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    code, pre, .font-mono {
+      font-family: 'Fira Code', monospace;
+    }
+
+    /* Fondo de puntos sutil para el lienzo exterior */
+    .canvas-dots {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Transiciones suaves para los ítems de la cuadrícula */
+    .grid-sim-item {
+      transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+    }
+
+    /* Estado activo en botones de selección */
+    .btn-option.active {
+      background-color: #4f46e5;
+      color: #ffffff;
+      border-color: #4f46e5;
+      box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);
+    }
+
+    /* Color de acento en controles deslizantes */
+    input[type="range"] {
+      accent-color: #4f46e5;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Barra de navegación superior con escenarios rápidos -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-indigo-500 p-2 rounded-xl shadow-inner">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Simulador Visual de CSS Grid</h1>
+          <p class="text-xs text-slate-400">Explora tracks, fracciones fr, líneas numeradas, áreas y alineación en tiempo real</p>
+        </div>
+      </div>
+
+      <!-- Escenarios rápidos (Presets) y botón de restablecer -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-400 hidden xl:inline mr-1">Escenarios rápidos:</span>
+        <button type="button" onclick="applyPreset('base')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition">
+          Cuadrícula base
+        </button>
+        <button type="button" onclick="applyPreset('spans')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition">
+          Span columnas/filas
+        </button>
+        <button type="button" onclick="applyPreset('areas')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition">
+          Áreas / Layout
+        </button>
+        <button type="button" onclick="resetSimulador()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition shadow-xs ml-1">
+          Restablecer valores
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notificación flotante (sin alert) -->
+  <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2.5 transform translate-y-20 opacity-0 transition-all duration-300 z-50 pointer-events-none">
+    <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+    </svg>
+    <span id="toast-msg" class="text-sm font-medium">Acción completada</span>
+  </div>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- COLUMNA IZQUIERDA: CONTROLES DEL CONTENEDOR Y DE LOS HIJOS -->
+    <section class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- Panel 1: Contenedor (Padre) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-indigo-600"></span>
+            <h2 class="font-bold text-slate-800 text-base">Contenedor (Padre)</h2>
+          </div>
+          <span class="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">display: grid</span>
+        </div>
+
+        <div class="space-y-4">
+          <!-- grid-template-columns -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="text-xs font-bold uppercase tracking-wider text-slate-600">grid-template-columns</label>
+              <span class="text-[11px] text-indigo-600 font-medium">Columnas</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5" data-prop="gridTemplateColumns">
+              <button type="button" onclick="setContainerProp('gridTemplateColumns', '1fr 1fr 1fr')" data-val="1fr 1fr 1fr" class="btn-option active px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">1fr 1fr 1fr</button>
+              <button type="button" onclick="setContainerProp('gridTemplateColumns', '1fr 3fr')" data-val="1fr 3fr" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">1fr 3fr</button>
+              <button type="button" onclick="setContainerProp('gridTemplateColumns', '120px 1fr 1fr')" data-val="120px 1fr 1fr" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">120px 1fr 1fr</button>
+              <button type="button" onclick="setContainerProp('gridTemplateColumns', 'repeat(2, 1fr)')" data-val="repeat(2, 1fr)" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">repeat(2, 1fr)</button>
+              <button type="button" onclick="setContainerProp('gridTemplateColumns', 'repeat(4, minmax(60px, 1fr))')" data-val="repeat(4, minmax(60px, 1fr))" class="btn-option col-span-2 px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">repeat(4, minmax(60px, 1fr))</button>
+            </div>
+          </div>
+
+          <!-- grid-template-rows -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="text-xs font-bold uppercase tracking-wider text-slate-600">grid-template-rows</label>
+              <span class="text-[11px] text-slate-400">Filas</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5" data-prop="gridTemplateRows">
+              <button type="button" onclick="setContainerProp('gridTemplateRows', 'auto')" data-val="auto" class="btn-option active px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">auto</button>
+              <button type="button" onclick="setContainerProp('gridTemplateRows', '110px 110px')" data-val="110px 110px" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">110px 110px</button>
+              <button type="button" onclick="setContainerProp('gridTemplateRows', '80px 1fr 70px')" data-val="80px 1fr 70px" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">80px 1fr 70px</button>
+              <button type="button" onclick="setContainerProp('gridTemplateRows', 'repeat(3, minmax(85px, auto))')" data-val="repeat(3, minmax(85px, auto))" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">repeat(3, minmax(85px, auto))</button>
+            </div>
+          </div>
+
+          <!-- justify-items -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="text-xs font-bold uppercase tracking-wider text-slate-600">justify-items</label>
+              <span class="text-[11px] text-indigo-600 font-medium">Eje horizontal de celda</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" data-prop="justifyItems">
+              <button type="button" onclick="setContainerProp('justifyItems', 'stretch')" data-val="stretch" class="btn-option active px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">stretch</button>
+              <button type="button" onclick="setContainerProp('justifyItems', 'start')" data-val="start" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">start</button>
+              <button type="button" onclick="setContainerProp('justifyItems', 'center')" data-val="center" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">center</button>
+              <button type="button" onclick="setContainerProp('justifyItems', 'end')" data-val="end" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">end</button>
+            </div>
+          </div>
+
+          <!-- align-items -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="text-xs font-bold uppercase tracking-wider text-slate-600">align-items</label>
+              <span class="text-[11px] text-emerald-600 font-medium">Eje vertical de celda</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" data-prop="alignItems">
+              <button type="button" onclick="setContainerProp('alignItems', 'stretch')" data-val="stretch" class="btn-option active px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">stretch</button>
+              <button type="button" onclick="setContainerProp('alignItems', 'start')" data-val="start" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">start</button>
+              <button type="button" onclick="setContainerProp('alignItems', 'center')" data-val="center" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">center</button>
+              <button type="button" onclick="setContainerProp('alignItems', 'end')" data-val="end" class="btn-option px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">end</button>
+            </div>
+          </div>
+
+          <!-- Sliders: Ancho del contenedor y gap -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <label for="slider-width" class="text-xs font-bold uppercase tracking-wider text-slate-600">Ancho contenedor</label>
+                <span id="val-width" class="text-xs font-mono font-semibold text-indigo-600">100%</span>
+              </div>
+              <input id="slider-width" type="range" min="320" max="680" step="10" value="680" oninput="setContainerWidth(this.value)" class="w-full cursor-pointer">
+              <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                <span>320px</span>
+                <span>100%</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <label for="slider-gap" class="text-xs font-bold uppercase tracking-wider text-slate-600">gap (separación)</label>
+                <span id="val-gap" class="text-xs font-mono font-semibold text-indigo-600">12px</span>
+              </div>
+              <input id="slider-gap" type="range" min="0" max="32" step="2" value="12" oninput="setContainerGap(this.value)" class="w-full cursor-pointer">
+              <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                <span>0px</span>
+                <span>32px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Ítems (Hijos) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+            <h2 class="font-bold text-slate-800 text-base">Ítems (Hijos)</h2>
+          </div>
+          <!-- Selector de Ítem 1..4 -->
+          <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+            <button type="button" onclick="selectItem(0)" id="sel-item-0" class="px-2.5 py-1 text-xs font-bold rounded-md bg-amber-500 text-white shadow-xs transition">Ítem 1</button>
+            <button type="button" onclick="selectItem(1)" id="sel-item-1" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 transition">Ítem 2</button>
+            <button type="button" onclick="selectItem(2)" id="sel-item-2" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 transition">Ítem 3</button>
+            <button type="button" onclick="selectItem(3)" id="sel-item-3" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 transition">Ítem 4</button>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-500 mb-3">
+          Editando propiedades individuales de <strong id="editing-item-label" class="text-amber-600">Ítem 1</strong> (haz clic sobre cualquier caja en el lienzo para seleccionarla):
+        </p>
+
+        <div class="space-y-4">
+          <!-- grid-column -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label for="input-gridColumn" class="text-xs font-bold uppercase tracking-wider text-slate-600">grid-column</label>
+              <span class="text-[11px] text-slate-400">Líneas o span</span>
+            </div>
+            <input id="input-gridColumn" type="text" value="auto" onchange="setItemProp('gridColumn', this.value)" placeholder="Ej: 1 / 3 o span 2" class="w-full font-mono text-xs font-semibold border border-slate-300 rounded-lg px-3 py-1.5 mb-2 focus:outline-none focus:border-indigo-500">
+            <div class="grid grid-cols-4 gap-1.5" id="ctrl-gridColumn">
+              <button type="button" onclick="setItemProp('gridColumn', 'auto')" data-val="auto" class="btn-option active py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">auto</button>
+              <button type="button" onclick="setItemProp('gridColumn', '1 / 3')" data-val="1 / 3" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">1 / 3</button>
+              <button type="button" onclick="setItemProp('gridColumn', '2 / 4')" data-val="2 / 4" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">2 / 4</button>
+              <button type="button" onclick="setItemProp('gridColumn', 'span 2')" data-val="span 2" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">span 2</button>
+            </div>
+          </div>
+
+          <!-- grid-row -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label for="input-gridRow" class="text-xs font-bold uppercase tracking-wider text-slate-600">grid-row</label>
+              <span class="text-[11px] text-slate-400">Filas o span</span>
+            </div>
+            <input id="input-gridRow" type="text" value="auto" onchange="setItemProp('gridRow', this.value)" placeholder="Ej: 1 / 3 o span 2" class="w-full font-mono text-xs font-semibold border border-slate-300 rounded-lg px-3 py-1.5 mb-2 focus:outline-none focus:border-indigo-500">
+            <div class="grid grid-cols-4 gap-1.5" id="ctrl-gridRow">
+              <button type="button" onclick="setItemProp('gridRow', 'auto')" data-val="auto" class="btn-option active py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">auto</button>
+              <button type="button" onclick="setItemProp('gridRow', '1 / 3')" data-val="1 / 3" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">1 / 3</button>
+              <button type="button" onclick="setItemProp('gridRow', '2 / 4')" data-val="2 / 4" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">2 / 4</button>
+              <button type="button" onclick="setItemProp('gridRow', 'span 2')" data-val="span 2" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">span 2</button>
+            </div>
+          </div>
+
+          <!-- grid-area (atajo de 4 líneas) -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label for="input-gridArea" class="text-xs font-bold uppercase tracking-wider text-slate-600">grid-area</label>
+              <span class="text-[11px] text-indigo-600 font-medium">f-ini / c-ini / f-fin / c-fin</span>
+            </div>
+            <input id="input-gridArea" type="text" value="auto" onchange="setItemProp('gridArea', this.value)" placeholder="Ej: 1 / 2 / 3 / 4" class="w-full font-mono text-xs font-semibold border border-slate-300 rounded-lg px-3 py-1.5 mb-2 focus:outline-none focus:border-indigo-500">
+            <div class="grid grid-cols-3 gap-1.5" id="ctrl-gridArea">
+              <button type="button" onclick="setItemProp('gridArea', 'auto')" data-val="auto" class="btn-option active py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">auto</button>
+              <button type="button" onclick="setItemProp('gridArea', '1 / 2 / 3 / 4')" data-val="1 / 2 / 3 / 4" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">1 / 2 / 3 / 4</button>
+              <button type="button" onclick="setItemProp('gridArea', '2 / 1 / 4 / 3')" data-val="2 / 1 / 4 / 3" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">2 / 1 / 4 / 3</button>
+            </div>
+          </div>
+
+          <!-- place-self -->
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="text-xs font-bold uppercase tracking-wider text-slate-600">place-self</label>
+              <span class="text-[11px] text-emerald-600 font-medium">Alineación individual</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5" id="ctrl-placeSelf">
+              <button type="button" onclick="setItemProp('placeSelf', 'auto')" data-val="auto" class="btn-option active py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">auto</button>
+              <button type="button" onclick="setItemProp('placeSelf', 'center')" data-val="center" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">center</button>
+              <button type="button" onclick="setItemProp('placeSelf', 'start')" data-val="start" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">start</button>
+              <button type="button" onclick="setItemProp('placeSelf', 'end')" data-val="end" class="btn-option py-1.5 text-xs font-mono border border-slate-200 rounded-lg hover:bg-slate-50 transition">end</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- COLUMNA DERECHA: LIENZO DE CUADRÍCULA Y CÓDIGO CSS -->
+    <section class="lg:col-span-7 flex flex-col gap-5">
+
+      <!-- Vista Previa en Vivo -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2">
+            <h2 class="font-bold text-slate-800 text-base">Vista Previa en Vivo</h2>
+            <span id="container-size-badge" class="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
+              Contenedor: 0px × 0px
+            </span>
+          </div>
+          <!-- Leyenda de líneas y pistas -->
+          <div class="flex items-center gap-4 text-xs font-semibold">
+            <span class="flex items-center gap-1.5 text-indigo-600">
+              <span class="w-3.5 h-1 bg-indigo-500 rounded-full inline-block"></span>
+              Líneas col (1..N)
+            </span>
+            <span class="flex items-center gap-1.5 text-emerald-600">
+              <span class="w-3.5 h-1 bg-emerald-500 rounded-full inline-block"></span>
+              Líneas fila (1..N)
+            </span>
+          </div>
+        </div>
+
+        <!-- Marco exterior con guías de líneas de columna (arriba) y fila (izquierda) -->
+        <div class="rounded-xl border-2 border-slate-300 canvas-dots p-4 sm:p-6 overflow-x-auto">
+          <div id="grid-stage-wrapper" class="mx-auto transition-all duration-150" style="width: 100%;">
+
+            <!-- Fila superior: números de líneas verticales de columna -->
+            <div class="flex items-end mb-1.5 pl-7">
+              <div id="col-lines-bar" class="w-full grid font-mono text-[11px] font-bold text-indigo-700 select-none"></div>
+            </div>
+
+            <!-- Cuerpo central: números de líneas horizontales de fila + contenedor Grid -->
+            <div class="flex items-stretch">
+              <div id="row-lines-bar" class="w-7 pr-1.5 flex flex-col justify-between font-mono text-[11px] font-bold text-emerald-700 select-none py-1"></div>
+
+              <!-- CONTENEDOR GRID REAL -->
+              <div id="grid-preview-container" class="relative flex-grow min-h-[380px] bg-indigo-50/50 border-2 border-dashed border-indigo-400 rounded-xl p-3" style="display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto; gap: 12px; justify-items: stretch; align-items: stretch;">
+
+                <!-- ÍTEM 1 -->
+                <div onclick="selectItem(0)" id="grid-item-0" class="grid-sim-item cursor-pointer rounded-xl p-3 bg-indigo-600 text-white shadow-md border-4 border-amber-400 flex flex-col justify-between min-h-[84px]">
+                  <div>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <span class="font-bold text-sm">Ítem 1</span>
+                      <span class="text-[10px] uppercase tracking-wider bg-black/25 px-1.5 py-0.5 rounded-full item-tag">Editando</span>
+                    </div>
+                    <div class="inline-block bg-white/20 text-white font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md mb-2 item-live-size">
+                      0px × 0px
+                    </div>
+                  </div>
+                  <div class="bg-black/25 rounded-lg p-1.5 text-[10px] font-mono space-y-0.5 item-stats"></div>
+                </div>
+
+                <!-- ÍTEM 2 -->
+                <div onclick="selectItem(1)" id="grid-item-1" class="grid-sim-item cursor-pointer rounded-xl p-3 bg-emerald-600 text-white shadow-md border-4 border-transparent flex flex-col justify-between min-h-[84px]">
+                  <div>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <span class="font-bold text-sm">Ítem 2</span>
+                      <span class="text-[10px] uppercase tracking-wider bg-black/25 px-1.5 py-0.5 rounded-full item-tag hidden">Editando</span>
+                    </div>
+                    <div class="inline-block bg-white/20 text-white font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md mb-2 item-live-size">
+                      0px × 0px
+                    </div>
+                  </div>
+                  <div class="bg-black/25 rounded-lg p-1.5 text-[10px] font-mono space-y-0.5 item-stats"></div>
+                </div>
+
+                <!-- ÍTEM 3 -->
+                <div onclick="selectItem(2)" id="grid-item-2" class="grid-sim-item cursor-pointer rounded-xl p-3 bg-sky-600 text-white shadow-md border-4 border-transparent flex flex-col justify-between min-h-[84px]">
+                  <div>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <span class="font-bold text-sm">Ítem 3</span>
+                      <span class="text-[10px] uppercase tracking-wider bg-black/25 px-1.5 py-0.5 rounded-full item-tag hidden">Editando</span>
+                    </div>
+                    <div class="inline-block bg-white/20 text-white font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md mb-2 item-live-size">
+                      0px × 0px
+                    </div>
+                  </div>
+                  <div class="bg-black/25 rounded-lg p-1.5 text-[10px] font-mono space-y-0.5 item-stats"></div>
+                </div>
+
+                <!-- ÍTEM 4 -->
+                <div onclick="selectItem(3)" id="grid-item-3" class="grid-sim-item cursor-pointer rounded-xl p-3 bg-violet-600 text-white shadow-md border-4 border-transparent flex flex-col justify-between min-h-[84px]">
+                  <div>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <span class="font-bold text-sm">Ítem 4</span>
+                      <span class="text-[10px] uppercase tracking-wider bg-black/25 px-1.5 py-0.5 rounded-full item-tag hidden">Editando</span>
+                    </div>
+                    <div class="inline-block bg-white/20 text-white font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md mb-2 item-live-size">
+                      0px × 0px
+                    </div>
+                  </div>
+                  <div class="bg-black/25 rounded-lg p-1.5 text-[10px] font-mono space-y-0.5 item-stats"></div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Explicación contextual dinámica -->
+        <div id="live-explanation" class="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700 leading-relaxed"></div>
+      </div>
+
+      <!-- Bloque de Código CSS Generado en Tiempo Real -->
+      <div class="bg-slate-900 rounded-2xl shadow-md overflow-hidden border border-slate-800">
+        <div class="flex items-center justify-between px-4 py-2.5 bg-slate-800/80 border-b border-slate-700">
+          <div class="flex items-center gap-2">
+            <div class="flex gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+              <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+              <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+            </div>
+            <span class="text-xs font-mono text-slate-300 ml-2">estilos-grid.css</span>
+          </div>
+          <button type="button" onclick="copyCSS()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-xs">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+            </svg>
+            Copiar CSS
+          </button>
+        </div>
+        <pre id="css-code-output" class="p-4 text-xs sm:text-sm text-indigo-300 overflow-x-auto leading-relaxed"></pre>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // Estado central del simulador CSS Grid
+    const state = {
+      container: {
+        gridTemplateColumns: '1fr 1fr 1fr',
+        gridTemplateRows: 'auto',
+        justifyItems: 'stretch',
+        alignItems: 'stretch',
+        width: '100%',
+        gap: 12
+      },
+      selectedItemIndex: 0,
+      items: [
+        { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+        { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+        { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+        { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' }
+      ]
+    };
+
+    let resizeObserver;
+
+    // Inicialización al cargar la página
+    window.onload = function () {
+      const containerEl = document.getElementById('grid-preview-container');
+
+      if ('ResizeObserver' in window) {
+        resizeObserver = new ResizeObserver(() => {
+          updateLiveDimensions();
+          updateGridLineGuides();
+        });
+        resizeObserver.observe(containerEl);
+        for (let i = 0; i < 4; i++) {
+          resizeObserver.observe(document.getElementById(`grid-item-${i}`));
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        updateLiveDimensions();
+        updateGridLineGuides();
+      });
+
+      updateUI();
+    };
+
+    // Escenarios rápidos (Presets)
+    function applyPreset(presetName) {
+      if (presetName === 'base') {
+        state.container = {
+          gridTemplateColumns: '1fr 1fr 1fr',
+          gridTemplateRows: 'auto',
+          justifyItems: 'stretch',
+          alignItems: 'stretch',
+          width: '100%',
+          gap: 12
+        };
+        state.items = [
+          { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' }
+        ];
+        showToast('Escenario cargado: Cuadrícula base (1fr 1fr 1fr)');
+      } else if (presetName === 'spans') {
+        state.container = {
+          gridTemplateColumns: '1fr 1fr 1fr',
+          gridTemplateRows: '110px 110px',
+          justifyItems: 'stretch',
+          alignItems: 'stretch',
+          width: '100%',
+          gap: 12
+        };
+        state.items = [
+          { gridColumn: '1 / 3', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: 'auto', gridRow: '1 / 3', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'center' },
+          { gridColumn: 'auto', gridRow: 'auto', gridArea: 'auto', placeSelf: 'auto' }
+        ];
+        state.selectedItemIndex = 0;
+        showToast('Escenario cargado: Span en columnas y filas');
+      } else if (presetName === 'areas') {
+        state.container = {
+          gridTemplateColumns: '1fr 3fr',
+          gridTemplateRows: '80px 1fr 70px',
+          justifyItems: 'stretch',
+          alignItems: 'stretch',
+          width: '100%',
+          gap: 12
+        };
+        state.items = [
+          { gridColumn: '1 / -1', gridRow: '1 / 2', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: '1 / 2', gridRow: '2 / 3', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: '2 / 3', gridRow: '2 / 3', gridArea: 'auto', placeSelf: 'auto' },
+          { gridColumn: '1 / -1', gridRow: '3 / 4', gridArea: 'auto', placeSelf: 'auto' }
+        ];
+        state.selectedItemIndex = 2;
+        showToast('Escenario cargado: Layout tipo cabecera, menú y contenido (1fr 3fr)');
+      }
+      updateUI();
+    }
+
+    // Restablecer todo a valores iniciales
+    function resetSimulador() {
+      applyPreset('base');
+      document.getElementById('slider-width').value = 680;
+      document.getElementById('slider-gap').value = 12;
+      state.selectedItemIndex = 0;
+      updateUI();
+      showToast('Simulador restablecido');
+    }
+
+    // Cambiar propiedad del contenedor
+    function setContainerProp(prop, value) {
+      state.container[prop] = value;
+      updateUI();
+    }
+
+    // Cambiar ancho del contenedor desde slider
+    function setContainerWidth(pxVal) {
+      const num = parseInt(pxVal, 10);
+      if (num >= 680) {
+        state.container.width = '100%';
+        document.getElementById('val-width').textContent = '100%';
+      } else {
+        state.container.width = `${num}px`;
+        document.getElementById('val-width').textContent = `${num}px`;
+      }
+      updateUI();
+    }
+
+    // Cambiar gap desde slider
+    function setContainerGap(pxVal) {
+      const gap = parseInt(pxVal, 10);
+      state.container.gap = gap;
+      document.getElementById('val-gap').textContent = `${gap}px`;
+      updateUI();
+    }
+
+    // Seleccionar ítem activo (0..3)
+    function selectItem(index) {
+      if (index >= 0 && index < state.items.length) {
+        state.selectedItemIndex = index;
+        updateUI();
+      }
+    }
+
+    // Actualizar propiedad del ítem seleccionado
+    function setItemProp(prop, value) {
+      const cleanVal = (value || '').trim() || 'auto';
+      const item = state.items[state.selectedItemIndex];
+
+      // Si se define grid-area distinto de auto, sincronizamos o limpiamos conflictos visuales
+      if (prop === 'gridArea' && cleanVal !== 'auto') {
+        item.gridArea = cleanVal;
+        item.gridColumn = 'auto';
+        item.gridRow = 'auto';
+      } else if ((prop === 'gridColumn' || prop === 'gridRow') && cleanVal !== 'auto') {
+        item[prop] = cleanVal;
+        item.gridArea = 'auto';
+      } else {
+        item[prop] = cleanVal;
+      }
+
+      updateUI();
+    }
+
+    // Sincronizar toda la interfaz, estilos y código CSS
+    function updateUI() {
+      const c = state.container;
+      const containerEl = document.getElementById('grid-preview-container');
+      const wrapperEl = document.getElementById('grid-stage-wrapper');
+
+      // Aplicar ancho al wrapper y estilos Grid al contenedor
+      wrapperEl.style.width = c.width;
+      containerEl.style.display = 'grid';
+      containerEl.style.gridTemplateColumns = c.gridTemplateColumns;
+      containerEl.style.gridTemplateRows = c.gridTemplateRows;
+      containerEl.style.justifyItems = c.justifyItems;
+      containerEl.style.alignItems = c.alignItems;
+      containerEl.style.gap = `${c.gap}px`;
+
+      // Marcar botones activos del contenedor
+      document.querySelectorAll('[data-prop]').forEach((group) => {
+        const propName = group.getAttribute('data-prop');
+        const currentVal = c[propName];
+        group.querySelectorAll('button').forEach((btn) => {
+          btn.classList.toggle('active', btn.getAttribute('data-val') === currentVal);
+        });
+      });
+
+      // Actualizar pestañas de selección de ítem
+      for (let i = 0; i < 4; i++) {
+        const tabBtn = document.getElementById(`sel-item-${i}`);
+        const cardEl = document.getElementById(`grid-item-${i}`);
+        const tagEl = cardEl.querySelector('.item-tag');
+        const isSelected = i === state.selectedItemIndex;
+
+        if (tabBtn) {
+          tabBtn.className = isSelected
+            ? 'px-2.5 py-1 text-xs font-bold rounded-md bg-amber-500 text-white shadow-xs transition'
+            : 'px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 transition';
+        }
+
+        cardEl.classList.toggle('border-amber-400', isSelected);
+        cardEl.classList.toggle('border-transparent', !isSelected);
+        tagEl.classList.toggle('hidden', !isSelected);
+
+        // Aplicar propiedades CSS a cada ítem
+        const it = state.items[i];
+        if (it.gridArea && it.gridArea !== 'auto') {
+          cardEl.style.gridArea = it.gridArea;
+          cardEl.style.gridColumn = '';
+          cardEl.style.gridRow = '';
+        } else {
+          cardEl.style.gridArea = '';
+          cardEl.style.gridColumn = it.gridColumn || 'auto';
+          cardEl.style.gridRow = it.gridRow || 'auto';
+        }
+        cardEl.style.placeSelf = it.placeSelf || 'auto';
+
+        // Resumen compacto dentro de cada tarjeta
+        const statsEl = cardEl.querySelector('.item-stats');
+        statsEl.innerHTML = it.gridArea && it.gridArea !== 'auto'
+          ? `<div>area: ${escapeHTML(it.gridArea)}</div><div>self: ${escapeHTML(it.placeSelf)}</div>`
+          : `<div>col: ${escapeHTML(it.gridColumn)} | row: ${escapeHTML(it.gridRow)}</div><div>self: ${escapeHTML(it.placeSelf)}</div>`;
+      }
+
+      // Sincronizar controles del ítem seleccionado
+      const activeItem = state.items[state.selectedItemIndex];
+      document.getElementById('editing-item-label').textContent = `Ítem ${state.selectedItemIndex + 1}`;
+      document.getElementById('input-gridColumn').value = activeItem.gridColumn;
+      document.getElementById('input-gridRow').value = activeItem.gridRow;
+      document.getElementById('input-gridArea').value = activeItem.gridArea;
+
+      syncOptionButtons('ctrl-gridColumn', activeItem.gridColumn);
+      syncOptionButtons('ctrl-gridRow', activeItem.gridRow);
+      syncOptionButtons('ctrl-gridArea', activeItem.gridArea);
+      syncOptionButtons('ctrl-placeSelf', activeItem.placeSelf);
+
+      updateLiveDimensions();
+      updateGridLineGuides();
+      updateExplanation();
+      generateCSSOutput();
+    }
+
+    // Marcar botón predefinido si coincide con el valor actual
+    function syncOptionButtons(containerId, currentVal) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      box.querySelectorAll('button').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-val') === currentVal);
+      });
+    }
+
+    // Actualizar dimensiones en píxeles reales
+    function updateLiveDimensions() {
+      try {
+        const containerEl = document.getElementById('grid-preview-container');
+        const badgeEl = document.getElementById('container-size-badge');
+        if (containerEl && badgeEl) {
+          const rect = containerEl.getBoundingClientRect();
+          badgeEl.textContent = `Contenedor: ${Math.round(rect.width)}px × ${Math.round(rect.height)}px`;
+        }
+
+        for (let i = 0; i < 4; i++) {
+          const itemEl = document.getElementById(`grid-item-${i}`);
+          const sizeBadge = itemEl ? itemEl.querySelector('.item-live-size') : null;
+          if (itemEl && sizeBadge) {
+            const r = itemEl.getBoundingClientRect();
+            sizeBadge.textContent = `${Math.round(r.width)}px × ${Math.round(r.height)}px`;
+          }
+        }
+      } catch (err) {
+        // Evitar fallos en medición durante transiciones de layout
+      }
+    }
+
+    // Dibujar guías de líneas de columna (1..N) y fila (1..N)
+    function updateGridLineGuides() {
+      const containerEl = document.getElementById('grid-preview-container');
+      const colBar = document.getElementById('col-lines-bar');
+      const rowBar = document.getElementById('row-lines-bar');
+      if (!containerEl || !colBar || !rowBar) return;
+
+      const styles = window.getComputedStyle(containerEl);
+      const colTracks = styles.gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+      const rowTracks = styles.gridTemplateRows.split(' ').filter(Boolean).length || 1;
+
+      colBar.style.gridTemplateColumns = `repeat(${colTracks}, minmax(0, 1fr))`;
+      let colHtml = '';
+      for (let c = 1; c <= colTracks + 1; c++) {
+        colHtml += `<span class="${c === 1 ? 'text-left' : c === colTracks + 1 ? 'text-right' : 'text-center'}">${c}</span>`;
+      }
+      colBar.innerHTML = colHtml;
+
+      let rowHtml = '';
+      for (let r = 1; r <= rowTracks + 1; r++) {
+        rowHtml += `<span>${r}</span>`;
+      }
+      rowBar.innerHTML = rowHtml;
+    }
+
+    // Explicación dinámica según el estado actual
+    function updateExplanation() {
+      const c = state.container;
+      const idx = state.selectedItemIndex;
+      const it = state.items[idx];
+      const expEl = document.getElementById('live-explanation');
+
+      let posDesc = '';
+      if (it.gridArea && it.gridArea !== 'auto') {
+        posDesc = `con <code>grid-area: ${escapeHTML(it.gridArea)}</code> (atajo fila-inicio / col-inicio / fila-fin / col-fin)`;
+      } else {
+        posDesc = `con <code>grid-column: ${escapeHTML(it.gridColumn)}</code> y <code>grid-row: ${escapeHTML(it.gridRow)}</code>`;
+      }
+
+      expEl.innerHTML = `<strong>Lectura activa:</strong> El contenedor usa <code>grid-template-columns: ${escapeHTML(c.gridTemplateColumns)}</code> y <code>gap: ${c.gap}px</code>. El <strong>Ítem ${idx + 1}</strong> está configurado ${posDesc} y <code>place-self: ${escapeHTML(it.placeSelf)}</code>.`;
+    }
+
+    // Generar bloque CSS limpio en tiempo real
+    function generateCSSOutput() {
+      const c = state.container;
+      let css = `.contenedor {\n`;
+      css += `  display: grid;\n`;
+      css += `  grid-template-columns: ${c.gridTemplateColumns};\n`;
+      if (c.gridTemplateRows !== 'auto') {
+        css += `  grid-template-rows: ${c.gridTemplateRows};\n`;
+      }
+      if (c.justifyItems !== 'stretch') {
+        css += `  justify-items: ${c.justifyItems};\n`;
+      }
+      if (c.alignItems !== 'stretch') {
+        css += `  align-items: ${c.alignItems};\n`;
+      }
+      css += `  gap: ${c.gap}px;\n`;
+      if (c.width !== '100%') {
+        css += `  width: ${c.width};\n`;
+      }
+      css += `}\n`;
+
+      state.items.forEach((it, idx) => {
+        const rules = [];
+        if (it.gridArea && it.gridArea !== 'auto') {
+          rules.push(`  grid-area: ${it.gridArea};`);
+        } else {
+          if (it.gridColumn && it.gridColumn !== 'auto') rules.push(`  grid-column: ${it.gridColumn};`);
+          if (it.gridRow && it.gridRow !== 'auto') rules.push(`  grid-row: ${it.gridRow};`);
+        }
+        if (it.placeSelf && it.placeSelf !== 'auto') {
+          rules.push(`  place-self: ${it.placeSelf};`);
+        }
+
+        if (rules.length > 0) {
+          css += `\n.item-${idx + 1} {\n${rules.join('\n')}\n}\n`;
+        }
+      });
+
+      document.getElementById('css-code-output').textContent = css.trim();
+    }
+
+    // Copiar código CSS al portapapeles con fallback compatible con iframes
+    function copyCSS() {
+      const text = document.getElementById('css-code-output').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'absolute';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+
+      try {
+        document.execCommand('copy');
+        showToast('Código CSS copiado al portapapeles');
+      } catch (err) {
+        showToast('No se pudo copiar automáticamente');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    // Mostrar notificación visual
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      toastMsg.textContent = message;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2400);
+    }
+
+    // Escapar texto para evitar inyección en plantillas HTML
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
